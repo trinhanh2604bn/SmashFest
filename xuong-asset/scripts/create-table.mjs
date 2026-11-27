@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { writeModel } from './write-model.mjs';
+import { buoy } from './shore-props.mjs';
 
 const material = (name, color, metalness, roughness) =>
   new T.MeshStandardMaterial({ name, color, metalness, roughness });
@@ -8,7 +9,10 @@ const navy = material('Lam đậm', '#17265d', .42, .34);
 const sky = material('Men lam sáng', '#568ef3', .3, .3);
 const brass = material('Đồng vàng', '#e4a84f', .72, .27);
 const gold = material('Viền champagne', '#f4cb85', .62, .30);
-const surface = material('Mặt men mật ong', '#e4a455', .12, .58);
+const surface = material('Mặt thép sơn xanh', '#2268c4', .43, .28);
+const lime = material('Nẹp xanh chanh', '#7de829', .34, .29);
+const plum = material('Viền tím', '#542584', .54, .31);
+const copper = material('Trụ đồng đỏ', '#b6624d', .68, .28);
 
 function add(parent, name, geometry, finish, x = 0, y = 0, z = 0) {
   const mesh = new T.Mesh(geometry, finish);
@@ -39,18 +43,17 @@ root.name = 'BanLamKim';
 const base = new T.Group();
 base.name = 'TableSlide';
 root.add(base);
-cylinder(base, 'Đế đa giác', .54, .64, .12, navy, .06);
+cylinder(base, 'Đế đa giác', .54, .64, .12, plum, .06,32);
 cylinder(base, 'Vành chân', .55, .55, .045, gold, .14);
-cylinder(base, 'Gót men lam', .33, .51, .23, enamel, .275);
-cylinder(base, 'Cổ trụ', .26, .34, .59, navy, .665);
+cylinder(base, 'Gót men lam', .33, .51, .23, copper, .275,32);
+cylinder(base, 'Cổ trụ', .18, .24, .59, copper, .665,32);
 cylinder(base, 'Viền gót', .344, .344, .037, brass, .392);
 cylinder(base, 'Vành đỡ mặt bàn', .43, .26, .125, brass, .99);
 
-for (let i = 0; i < 10; i++) {
-  const angle = (i + .5) * 2 * Math.PI / 10;
-  const detail = add(base, 'Họa tiết gót bàn', new T.OctahedronGeometry(.081), sky,
-    .418 * Math.cos(angle), .275, .418 * Math.sin(angle));
-  detail.scale.set(.82, 1.23, .82);
+const ring=buoy(.36);ring.rotation.x=Math.PI*.40;ring.position.y=.52;base.add(ring);
+for(let i=0;i<5;i++){
+  const rope=add(base,'Dây quấn',new T.TorusGeometry(.215,.028,8,36),gold,0,.53+i*.031,0);
+  rope.rotation.x=Math.PI*.47;
 }
 
 const top = new T.Group();
@@ -60,8 +63,8 @@ base.add(top);
 const deck = new T.Group();
 deck.name = 'TableDeck';
 top.add(deck);
-slab(deck, 'Khung mặt bàn', 3.62, 1.94, .14, 0, enamel);
-slab(deck, 'Viền đồng', 3.68, 2, .045, .133, brass);
+slab(deck, 'Khung mặt bàn', 3.62, 1.94, .11, 0, plum);
+slab(deck, 'Viền đồng', 3.62, 1.94, .063, .11, lime);
 slab(deck, 'TableSurface', 3.51, 1.83, .045, .174, surface);
 const details = new T.Group();
 details.name = 'TableDetails';

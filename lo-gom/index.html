@@ -10,10 +10,22 @@
   <header class="mast"><div class="wordmark"><span class="brand-icon" aria-hidden="true">✹</span> SmashFest</div><span class="divider"></span><span>Game editor</span><a class="jump" href="#editor">Điều chỉnh ↓</a></header>
   <main class="workspace">
     <section id="editor" class="editor" aria-labelledby="editor-title">
-      <header class="heading"><small>LÒ GỐM NÁO NHIỆT</small><h1 id="editor-title">Editor màn chơi</h1></header>
+      <header class="heading"><small>SMASHFEST · VỊNH NẮNG</small><h1 id="editor-title">Editor &amp; xưởng 3D</h1></header>
       <nav class="tabs" aria-label="Công cụ editor">
         <button data-panel="settings" aria-pressed="true">Điều chỉnh</button><button data-panel="library" aria-pressed="false">Màn chơi</button><button data-panel="history" aria-pressed="false">Chơi thử</button>
+        <button data-panel="workshop" aria-pressed="false">Xưởng 3D</button>
       </nav>
+      <div class="pane" id="workshop" hidden>
+        <h2>Thư viện Vịnh Nắng</h2>
+        <div class="setting-grid">
+          <label>Model<select id="asset-choice"></select></label>
+          <label>Trạng thái<select id="asset-state"></select></label>
+        </div>
+        <div class="actions"><button id="asset-demo">Thử va chạm</button><button id="asset-reset">Đặt lại</button><button id="asset-export">Tải GLB</button></div>
+        <p id="asset-help" role="status"></p>
+        <div class="setting-grid" id="asset-sliders"></div>
+        <details><summary>Khung hình đối chiếu từ video</summary><div id="reference-grid"></div></details>
+      </div>
       <div class="pane" id="settings">
         <div class="level-card">
           <div class="level-info"><small>MÀN <b id="level-number">01</b> / <span id="level-count"></span></small><h2 id="level-name">Sân phơi gốm</h2><p id="level-summary"></p></div>

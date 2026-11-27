@@ -1,4 +1,4 @@
-const clips = import.meta.glob('./sfx/*.mp3', { eager: true, import: 'default', query: '?url' });
+const clips = import.meta.glob(['./sfx/*.mp3','./sfx/Can_*.ogg'], { eager: true, import: 'default', query: '?url' });
 
 const profiles = {
   muzzle: { duration: .14, pitch: 165, fall: .38, filter: 1050, tone: .12, noise: .13 },
@@ -20,9 +20,9 @@ function clipName(kind, wood) {
   return kind;
 }
 
-export function createImpactAudio() {
+export function createImpactAudio(metal = false) {
   const downloads = Object.entries(clips).map(([path, url]) => [
-    path.split('/').at(-1).replace('.mp3', ''),
+    path.split('/').at(-1).replace(/\.(mp3|ogg)$/, ''),
     fetch(url).then(response => response.ok ? response.arrayBuffer() : null).catch(() => null),
   ]);
   const buffers = new Map();
@@ -127,7 +127,9 @@ export function createImpactAudio() {
 
   function playSound(kind, entry) {
     if (muted || audio?.state !== 'running' || voices.size >= voiceLimit) return;
-    const buffer = buffers.get(clipName(kind, entry.wood));
+    const sample = metal && ['hit','neighbor','fracture'].includes(kind)
+      ? (kind === 'fracture' ? 'Can_Break' : 'Can_Hit') : clipName(kind, entry.wood);
+    const buffer = buffers.get(sample);
     const now = audio.currentTime;
     if (buffer) playSample(kind, entry, buffer, now);
     else playSynth(kind, entry, now);

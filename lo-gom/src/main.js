@@ -7,6 +7,7 @@ import {
 import { loadArenaModels } from './models.js';
 import { levels } from './levels.js';
 import { createEditor } from './editor.js';
+import { createAssetRoom } from './asset-room.js';
 import { createRoundScore, earnedStars, formatPoints } from './round-score.js';
 import { enableWorkspaceSizing } from './workspace-size.js';
 import '@fontsource-variable/nunito/wght.css';
@@ -65,7 +66,7 @@ async function start() {
   });
   floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   world.addBody(floor);
-  const feedback = createImpactFeedback(scene);
+  const feedback = createImpactFeedback(scene, true);
   let score = createRoundScore();
   let pendingCombo;
   let comboAt = -Infinity;
@@ -115,6 +116,11 @@ async function start() {
   let stageFrame;
   let balls = [];
   const editor = createEditor(loadLevel);
+  const room=createAssetRoom(renderer,scene.environment,feedback);
+  for(const tab of document.querySelectorAll('[data-panel]'))tab.addEventListener('click',()=>{
+    room.open(tab.dataset.panel==='workshop');
+    document.querySelector('.preview-head h2').textContent=room.active?'Inspection 3D':'Chơi trực tiếp';
+  });
 
   function setHint(value) {
     if (ui.hint.textContent !== value) ui.hint.textContent = value;
@@ -157,15 +163,25 @@ async function start() {
     const { layout, cameraLayout } = stage;
     const footprint = tableFootprint(layout);
     const { width, depth, x, z } = footprint;
-    const { view, thickness, setLift } = makeTable(width, depth, deckTop);
+    const centers = layout.split ? [-3.5*pieceGap,3.5*pieceGap] : [0];
+    const deckWidth = layout.split ? pieceGap*4+.12 : width;
+    const view = new THREE.Group();
+    const decks = centers.map(offset=>{
+      const deck=makeTable(deckWidth,depth,deckTop);
+      deck.view.position.x=offset;
+      view.add(deck.view);
+      return deck;
+    });
+    const {thickness}=decks[0];
+    const setLift=rise=>decks.forEach(deck=>deck.setLift(rise));
     const body = new CANNON.Body({
       type: stage.motion ? CANNON.Body.KINEMATIC : CANNON.Body.STATIC,
       allowSleep: false,
       sleepSpeedLimit: .02,
       position: new CANNON.Vec3(x, deckTop - thickness / 2, z),
-      shape: new CANNON.Box(new CANNON.Vec3(width / 2, thickness / 2, depth / 2)),
       material: surfaces.deck,
     });
+    for(const offset of centers)body.addShape(new CANNON.Box(new CANNON.Vec3(deckWidth/2,thickness/2,depth/2)),new CANNON.Vec3(offset,0,0));
     table = { ...attach(view, body), baseX: x, baseY: body.position.y, thickness, setLift, motion: stage.motion };
     playfield.reset(body);
     for (const [column, tier, row, assetIndex] of layout.pieces) {
@@ -213,6 +229,7 @@ async function start() {
       }
     }
     stageFrame = {
+      shoreView: !!layout.shoreView,
       width: Math.max(width, reference.width),
       depth,
       top: Math.max(...framingPoints.map(point => point.y)),
@@ -471,6 +488,7 @@ async function start() {
   }
 
   function movePointer(event) {
+    if(room.active)return;
     const rect = canvas.getBoundingClientRect();
     pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
     showingAim = true;
@@ -479,6 +497,7 @@ async function start() {
   canvas.addEventListener('pointermove', movePointer);
   canvas.addEventListener('pointerleave', () => { showingAim = false; });
   canvas.addEventListener('pointerdown', event => {
+    if(room.active)return;
     if (!event.isPrimary || event.button !== 0) return;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
@@ -487,6 +506,7 @@ async function start() {
     if (event.pointerType !== 'mouse') showingAim = false;
   });
   canvas.addEventListener('keydown', event => {
+    if(room.active)return;
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
     if (event.key === ' ') {
       event.preventDefault();
@@ -501,6 +521,7 @@ async function start() {
     }
   });
   window.addEventListener('keydown', event => {
+    if(room.active)return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
     if (event.target.closest('select,input,textarea')) return;
@@ -533,11 +554,13 @@ async function start() {
   resize();
   new ResizeObserver(resize).observe(ui.arena);
   loadLevel(0);
+  if(new URLSearchParams(location.search).get('panel')==='workshop')document.querySelector('[data-panel="workshop"]').click();
   const animationStartedAt = performance.now();
   let previous = animationStartedAt;
   let remainder = 0;
   renderer.setAnimationLoop(now => {
     const delta = Math.max(0, (now - previous) / 1000);
+    if(room.active){previous=now;room.render(delta);return;}
     remainder += Math.min(.075, delta);
     previous = now;
     while (remainder >= fixedStep) {

@@ -127,7 +127,7 @@ function createTextures() {
   };
 }
 
-export function createImpactFeedback(scene) {
+export function createImpactFeedback(scene, metal = false) {
   const textures = createTextures();
   const tint = new Color();
   const viewVelocity = new Vector3();
@@ -149,7 +149,7 @@ export function createImpactFeedback(scene) {
   });
   let active = [];
   let serial = 0;
-  const sound = createImpactAudio();
+  const sound = createImpactAudio(metal);
 
   function sample(time) {
     active = active.filter(entry => {

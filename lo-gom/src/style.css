@@ -1,5 +1,16 @@
 :root { color-scheme:dark; font: 650 15px/1.45 "Nunito Variable",ui-rounded,system-ui,sans-serif; background:#101b20; color:#fff7e5; --line:#35494e; --muted:#bacaca; --lime:#ffcd68; --panel:#1c2c32; }
 * {box-sizing:border-box}
+.inspecting #result,.inspecting #last-shot,.inspecting #combo,.inspecting .telemetry {display:none}
+.inspecting #arena canvas {cursor:grab}
+.inspecting #arena canvas:active {cursor:grabbing}
+#reference-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:9px;margin-top:12px}
+#reference-grid a {color:var(--muted);font-size:.8rem}
+#reference-grid img {width:100%;display:block;border-radius:8px;margin-bottom:3px}
+#workshop input[type=range] {width:100%;accent-color:var(--lime)}
+#asset-help {margin-top:12px}
+#asset-sliders [hidden] {display:none}
+#workshop summary {cursor:pointer}
+.tabs {flex-wrap:wrap}
 [hidden] {display:none!important}
 body {margin:0}
 button,select,a {font:inherit}

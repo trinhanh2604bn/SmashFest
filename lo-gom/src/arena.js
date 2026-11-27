@@ -168,6 +168,18 @@ function frameFirstPersonStage(camera, aspect, halfFov, stage) {
 
 export function frameCamera(camera, aspect, firstPerson, stage) {
   camera.aspect = aspect;
+  if (firstPerson && stage?.shoreView) {
+    const distance = 7.1;
+    // In the portrait reference the deck is at 57% and the sea horizon at 25%.
+    const tangent = Math.max(.46, stage.width / (2 * distance * Math.min(aspect,1) * .93), (stage.top-1.34) / (distance*1.32));
+    const pitch = Math.atan(.49*tangent);
+    const height = 1.34 + distance * Math.tan(pitch + Math.atan(.14*tangent));
+    camera.position.set(stage.x,height,stage.z+distance);
+    camera.lookAt(stage.x,height-distance*Math.tan(pitch),stage.z);
+    camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(tangent));
+    camera.updateProjectionMatrix();camera.updateMatrixWorld();
+    return;
+  }
   const extraHeight = Math.max(0, (stage?.top ?? 0) - 3.2);
   const centerX = stage?.x ?? 0;
   const centerZ = stage?.z ?? 0;
@@ -210,6 +222,7 @@ function animateSkyClouds(model) {
       float awayFromSeam = smoothstep(0.0, 0.055, min(cloudUv.x, 1.0 - cloudUv.x));
       cloudUv.x += cloudOffset * aboveHorizon * awayFromSun * awayFromIslands * awayFromSeam;
       ${THREE.ShaderChunk.map_fragment.replace('vMapUv', 'cloudUv')}
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08,0.44,0.90), .69 * aboveHorizon);
     `);
   };
   return seconds => {

@@ -1,18 +1,14 @@
 import { Box3, Group, Vector3 } from 'three';
 import { Body, Box, Vec3 } from 'cannon-es';
-import { disposeGroup, targetHeight, targetWidth } from './arena.js';
+import { disposeGroup, targetWidth } from './arena.js';
 import { makeFittedModel } from './models.js';
-import { addImpactChip } from '../../shared/impact/impact-chip.js';
+import { metalTargets } from './metal-catalog.js';
 import { TargetVisual } from '../../shared/impact/target-visual.js';
 import {
   applyJarInertia, floorGroup, gravity, groundFragments, landingFade, landingHold,
   makeTargetShape, measureContact, shotFractureEnergy,
 } from '../../shared/impact/target-impact.js';
 
-const catalog = [
-  ['jar0', 0xf78a32], ['jar1', 0x63b7ff], ['jar2', 0xffd64e], ['jar3', 0xfe82b4],
-  ['jar4', 0xf7464a], ['jar4-tall', 0xf7464a], ['crate', 0xd99450],
-];
 const chipEnergy = 16;
 const directFractureEnergy = 64;
 const groundFractureSpeed = 2.2;
@@ -29,7 +25,7 @@ function contactCue(body, { bi, ri, rj, ni }) {
 function fit(asset, broken = false) {
   const { modelKey, height } = asset;
   const key = broken ? `${modelKey}-damaged` : modelKey;
-  const model = makeFittedModel(key, targetWidth, height, targetWidth, modelKey);
+  const model = makeFittedModel(key, asset.width, height, asset.depth, modelKey);
   if (!model) throw new Error(`Missing target GLB: ${key}`);
   return model;
 }
@@ -92,9 +88,9 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
 
   function prepareAsset(assetIndex) {
     if (!assets.has(assetIndex)) {
-      const [modelKey, color] = catalog[assetIndex];
-      const asset = { modelKey, color, height: assetIndex === 5 ? 1.18 : targetHeight, wood: assetIndex === 6 };
-      if (!asset.wood) asset.jarProfile = measureJarProfile(fit(asset), asset.height);
+      const spec = metalTargets[assetIndex];
+      const asset = { ...spec, modelKey:spec.key, color:parseInt(spec.color.slice(1),16), wood:false };
+      if (asset.shape !== 'box') asset.jarProfile = measureJarProfile(fit(asset), asset.height);
       asset.parts = fittedFragments(fit(asset, true));
       assets.set(assetIndex, asset);
     }
@@ -240,8 +236,8 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
     const asset = prepareAsset(assetIndex);
     const { height, jarProfile } = asset;
     const body = new Body({
-      mass: asset.wood ? 1.65 : .85,
-      shape: makeTargetShape(targetWidth, height, jarProfile),
+      mass: (asset.shape === 'box' ? 1.25 : .85) * asset.width / targetWidth,
+      shape: jarProfile ? makeTargetShape(asset.width, height, jarProfile) : new Box(new Vec3(asset.width/2,height/2,asset.depth/2)),
       material: surfaces.target,
       position,
       linearDamping: .08, angularDamping: .12, sleepSpeedLimit: .12, sleepTimeLimit: .65,
@@ -321,12 +317,8 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
     }
   }
 
-  function chip(item, { point, normal }) {
-    const model = fit(item.asset);
-    addImpactChip(model, {
-      point: item.body.pointToLocalFrame(point).toArray(),
-      normal: item.body.vectorToLocalFrame(normal).toArray(),
-    }, item.asset.wood);
+  function chip(item) {
+    const model = fit(item.asset, true);
     disposeGroup(item.view.children[0]);
     item.view.add(model);
     item.chipped = true;

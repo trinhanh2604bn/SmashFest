@@ -3,10 +3,10 @@ import { writeModel } from './write-model.mjs';
 
 const material = (name, color, metalness, roughness) =>
   new T.MeshStandardMaterial({ name, color, metalness, roughness });
-const enamel = material('Lam cobalt', '#234fde', .38, .27);
+const enamel = material('Thép phủ lam cobalt', '#1258d2', .54, .24);
 const navy = material('Lam đậm', '#17265d', .42, .34);
 const sky = material('Lam sáng', '#568ef3', .3, .3);
-const brass = material('Đồng vàng', '#e4a84f', .72, .27);
+const brass = material('Đồng vàng', '#ff9c13', .60, .24);
 const gold = material('Viền champagne', '#f4cb85', .62, .3);
 const inner = material('Lòng nòng', '#111827', .12, .55);
 
@@ -35,6 +35,10 @@ function ring(parent, name, radius, thickness, surface, z) {
 const model = new T.Group();
 model.name = 'LamKim';
 cylinder(model, 'Đế đa giác', .94, 1.08, .19, navy, 0, .095, 0, 10);
+for(let i=0;i<16;i++){
+  const tile=new T.CylinderGeometry(1.22,1.28,.075,5,1,false,i*Math.PI/8,Math.PI/8);
+  add(model,'Mâm xoay phân múi',tile,i%2?brass:material('Sơn cam '+i,'#df5819',.40,.34),0,.10,0);
+}
 cylinder(model, 'Vành đế', .95, .95, .055, brass, 0, .21, 0, 10);
 cylinder(model, 'Chân men lam', .54, .79, .44, enamel, 0, .44, 0, 10);
 cylinder(model, 'Đĩa xoay', .59, .51, .15, brass, 0, .72, 0, 12);
@@ -63,19 +67,21 @@ turret.add(pitch);
 const slide = new T.Group();
 slide.name = 'BarrelRecoil';
 pitch.add(slide);
-alongBarrel(slide, 'Đuôi bát giác', .495, .35, .37, navy, -.78, 8);
-alongBarrel(slide, 'Buồng men vát cạnh', .46, .51, .79, enamel, -.23, 12);
+alongBarrel(slide, 'Đuôi bát giác', .495, .35, .37, enamel, -.78, 48);
+alongBarrel(slide, 'Buồng men vát cạnh', .46, .51, .79, enamel, -.23, 48);
 alongBarrel(slide, 'Nòng loe men lam', .46, .34, 1.01, enamel, .64, 12);
 alongBarrel(slide, 'Khớp kim loại', .465, .505, .15, brass, .09, 12);
 ring(slide, 'Viền khớp', .469, .029, gold, .18);
 alongBarrel(slide, 'Miệng nòng đa giác', .515, .46, .17, brass, 1.19, 12);
 ring(slide, 'Vành miệng', .444, .055, gold, 1.295);
 alongBarrel(slide, 'Lòng men tối', .414, .414, .025, inner, 1.297);
+alongBarrel(slide,'Nắp hậu vàng',.36,.33,.15,brass,-1.01,48);
+alongBarrel(slide,'Núm hậu',.17,.15,.06,gold,-1.11,48);
 ring(slide, 'Vòng đuôi', .367, .037, brass, -.96);
 for (let i = 0; i < 8; i++) {
   const angle = (i + .5) * 2 * Math.PI / 8;
-  const inlay = add(slide, 'Họa tiết men', new T.OctahedronGeometry(.105), sky, .454 * Math.cos(angle), .454 * Math.sin(angle), -.29);
-  inlay.scale.set(.66, .66, 1.6);
+  const inlay = add(slide, 'Khắc răng cưa đầu nòng', new T.OctahedronGeometry(.09), sky, .43 * Math.cos(angle), .43 * Math.sin(angle), .96);
+  inlay.scale.set(.74, .74, 2.2);
 }
 
 const quaternions = (axis, angles) => angles.flatMap(angle =>

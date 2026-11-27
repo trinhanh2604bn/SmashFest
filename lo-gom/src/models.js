@@ -1,54 +1,33 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import orangeJarUrl from './models/JamJar_Orange.glb?url';
-import blueJarUrl from './models/JamJar_Blue.glb?url';
-import yellowJarUrl from './models/JamJar_Yellow.glb?url';
-import pinkJarUrl from './models/JamJar_Pink.glb?url';
-import redJarUrl from './models/JamJar_Red.glb?url';
-import tallRedJarUrl from './models/JamJar_Red_2y.glb?url';
-import crateUrl from './models/Box_Square.glb?url';
-import ballUrl from './models/CannonBall.glb?url';
-import tableUrl from './models/ban-lam-kim.glb?url';
-import cannonUrl from './models/lam-kim.glb?url';
-import beachUrl from './models/vinh-nang.glb?url';
-import damagedOrangeJarUrl from './models/JamJar_Apricot_3DParticle_1x1.glb?url';
-import damagedBlueJarUrl from './models/JamJar_Blueberry_3DParticle_1x1.glb?url';
-import damagedYellowJarUrl from './models/JamJar_Honey_3DParticle_1x1.glb?url';
-import damagedPinkJarUrl from './models/JamJar_Grapes_3DParticle_1x1.glb?url';
-import damagedRedJarUrl from './models/JamJar_Strawberry_3DParticle_1x1.glb?url';
-import damagedTallRedJarUrl from './models/JamJar_Strawberry_3DParticle_1x2.glb?url';
-import damagedCrateUrl from './models/Box_3DParticle_1x1.glb?url';
+import { metalTargets } from './metal-catalog.js';
+import { finishTarget, unpackSheets } from './metal-finish.js';
 
-const sources = [
-  ['jar0', orangeJarUrl], ['jar1', blueJarUrl], ['jar2', yellowJarUrl], ['jar3', pinkJarUrl],
-  ['jar4', redJarUrl], ['jar4-tall', tallRedJarUrl],
-  ['crate', crateUrl], ['ball', ballUrl], ['table', tableUrl], ['cannon', cannonUrl],
-  ['beach', beachUrl],
-  ['jar0-damaged', damagedOrangeJarUrl], ['jar1-damaged', damagedBlueJarUrl],
-  ['jar2-damaged', damagedYellowJarUrl], ['jar3-damaged', damagedPinkJarUrl],
-  ['jar4-damaged', damagedRedJarUrl], ['jar4-tall-damaged', damagedTallRedJarUrl],
-  ['crate-damaged', damagedCrateUrl],
-];
+const urls = import.meta.glob('./models/*.glb', {eager:true,import:'default',query:'?url'});
 const templates = new Map();
 export const sharedModelGeometry = new WeakSet();
 
 export async function loadArenaModels() {
-  const loader = new GLTFLoader();
-  const results = await Promise.allSettled(sources.map(async ([key, url]) => {
-    const { scene, animations } = await loader.loadAsync(url);
-    const bounds = new THREE.Box3().setFromObject(scene);
-    if (bounds.isEmpty()) throw new Error('Model has no rendered bounds');
-    scene.traverse(object => {
-      if (!object.isMesh) return;
-      object.castShadow = true;
-      object.receiveShadow = true;
-      sharedModelGeometry.add(object.geometry);
+  const loader=new GLTFLoader();
+  const files=new Map();
+  async function register(key,file,skin,broken=false) {
+    if(!files.has(file)) files.set(file,loader.loadAsync(urls['./models/'+file+'.glb']));
+    const source=await files.get(file);
+    const scene=source.scene.clone(true);
+    if(skin)finishTarget(scene,skin,broken);
+    if(broken&&skin==='beam')scene.rotation.z=Math.PI/2;
+    if(broken)unpackSheets(scene);
+    scene.traverse(object=>{
+      if(!object.isMesh)return;
+      object.castShadow=true;object.receiveShadow=true;sharedModelGeometry.add(object.geometry);
     });
-    templates.set(key, { scene, bounds, animations });
-  }));
-  results.forEach((result, index) => {
-    if (result.status === 'rejected') console.warn(`Unable to load model ${sources[index][0]}`, result.reason);
-  });
+    const bounds=new THREE.Box3().setFromObject(scene);
+    templates.set(key,{scene,bounds,animations:source.animations});
+  }
+  await Promise.all([
+    register('beach','vinh-nang'),register('table','ban-lam-kim'),register('cannon','lam-kim'),register('ball','CannonBall'),register('keepsakes','souvenirs'),
+    ...metalTargets.flatMap(a=>[register(a.key,a.base,a.key),register(a.key+'-damaged',a.broken,a.key,true)]),
+  ]);
 }
 
 export function cloneArenaModel(key) {

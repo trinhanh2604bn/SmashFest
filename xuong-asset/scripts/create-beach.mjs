@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { writeModel } from './write-model.mjs';
+import { addBoardwalk,keepsakes } from './shore-props.mjs';
 
 const beach = new T.Group();
 beach.name = 'VinhNang';
@@ -178,6 +179,7 @@ function coconutFrond(length, fall, tint) {
 
 function palm(x, z, height, lean, turn, index) {
   const trunk = new T.Group();
+  trunk.name='CoconutPalm'+index;
   trunk.position.set(x, 0, z);
   beach.add(trunk);
   const UP = new T.Vector3(0, 1, 0);
@@ -290,4 +292,12 @@ const breeze = new T.AnimationClip('Gió qua tán dừa', breezeDuration, crowns
     })))));
 const maps = new Map([[sky,'island-sky'],[sand,'sand'],[sea,'sea']].map(([material, name]) =>
   [material, new URL('./textures/' + name + '.jpg', import.meta.url)]));
+addBoardwalk(beach);
+const coast = new T.Group();coast.name='FarShore';
+for(const prop of [...beach.children]){
+  if(['SkyDome','SmallShell','SeaStar'].some(name=>prop.name.startsWith(name)))continue;
+  coast.add(prop);
+}
+coast.scale.set(3.1,2.15,3.1);beach.add(coast);
 await writeModel('vinh-nang.glb', beach, [surf, breeze], maps);
+await writeModel('souvenirs.glb',keepsakes(),[]);
