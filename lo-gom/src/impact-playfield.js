@@ -1,17 +1,21 @@
+import { tuning } from './tuning.js';
 import { Box3, Group, Vector3 } from 'three';
-import { Body, Box, Vec3 } from 'cannon-es';
+import { Body, Box, Ray, Vec3 } from 'cannon-es';
 import { disposeGroup, targetWidth } from './arena.js';
 import { makeFittedModel } from './models.js';
 import { metalTargets } from './metal-catalog.js';
+import { getReskin, refreshReskin, reskinKey, trackReskin } from './reskins.js';
+import { createJarLiquidPool } from './effects/jar-liquid.js';
+import { createJamSplash } from './effects/jam-splash.js';
 import { TargetVisual } from '../../shared/impact/target-visual.js';
 import {
-  applyJarInertia, floorGroup, gravity, groundFragments, landingFade, landingHold,
+  applyJarInertia, floorGroup, groundFragments, landingFade, landingHold,
   makeTargetShape, measureContact, shotFractureEnergy,
 } from '../../shared/impact/target-impact.js';
 
-const chipEnergy = 16;
-const directFractureEnergy = 64;
-const groundFractureSpeed = 2.2;
+// Impact energy that chips a target (tuning.chipEnergy, 16) and breaks one outright (tuning.fractureEnergy, 64).
+const chipEnergy = () => tuning.chipEnergy;
+const directFractureEnergy = () => tuning.fractureEnergy;
 const tableDebris = { settle: .25, coast: .9, maxAge: 3.2, hold: .26, fade: .36 };
 
 function contactCue(body, { bi, ri, rj, ni }) {
@@ -22,9 +26,9 @@ function contactCue(body, { bi, ri, rj, ni }) {
   };
 }
 
-function fit(asset, broken = false) {
+function fit(asset, broken = false, ground = false) {
   const { modelKey, height } = asset;
-  const key = broken ? `${modelKey}-damaged` : modelKey;
+  const key = ground && asset.groundBroken ? `${modelKey}-ground` : broken ? `${modelKey}-damaged` : modelKey;
   const model = makeFittedModel(key, asset.width, height, asset.depth, modelKey);
   if (!model) throw new Error(`Missing target GLB: ${key}`);
   return model;
@@ -69,7 +73,8 @@ function fittedFragments(model) {
   return parts;
 }
 
-export function createImpactPlayfield({ scene, world, floor, surfaces, feedback, deckTop, step, onScored }) {
+// onLanded(target, fractured, point) runs when a target first reaches the sand, onBroken(target) on a shot break.
+export function createImpactPlayfield({ scene, camera, world, floor, surfaces, feedback, deckTop, step, onScored, onLanded, onBroken }) {
   const assets = new Map();
   const byBody = new Map();
   const floorDebris = new Set();
@@ -77,24 +82,36 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
   const skitterCues = new Set();
   const neighborCueTimes = new Map();
   let supportByBody = new Map();
+  const grounded = new Set();
   let items = [];
   let targets = [];
   let deck;
+  let decks = new Set();
   let deckStartY;
   let time = 0;
   let lastImpact = -Infinity;
   let settling = false;
   let nextId = 0;
+  let liquidPool;
+  // The game itself shows the original jam burst; the workshop demo (no camera) keeps the modelled splash.
+  const jamSplash = camera ? createJamSplash(scene, camera) : null;
+  const jarLength = new Vec3();
+  const surfaceRay = new Ray();
+  surfaceRay.mode = Ray.CLOSEST;
+  surfaceRay.skipBackfaces = true;
 
-  function prepareAsset(assetIndex) {
-    if (!assets.has(assetIndex)) {
-      const spec = metalTargets[assetIndex];
-      const asset = { ...spec, modelKey:spec.key, color:parseInt(spec.color.slice(1),16), wood:false };
+  // A target is either a catalog index (the workshop's metal set) or a spec from original-catalog.js.
+  function prepareAsset(assetIndex, original) {
+    const cacheKey = original ? `${original.key}:${original.width}:${original.height}:${original.depth}` : assetIndex;
+    if (!assets.has(cacheKey)) {
+      const spec = original ?? metalTargets[assetIndex];
+      const asset = { ...spec, modelKey:spec.key, color:parseInt(spec.color.slice(1),16), wood:!!spec.wood };
       if (asset.shape !== 'box') asset.jarProfile = measureJarProfile(fit(asset), asset.height);
       asset.parts = fittedFragments(fit(asset, true));
-      assets.set(assetIndex, asset);
+      asset.groundParts = asset.groundBroken ? fittedFragments(fit(asset, true, true)) : asset.parts;
+      assets.set(cacheKey, asset);
     }
-    return assets.get(assetIndex);
+    return assets.get(cacheKey);
   }
 
   function targetCue(kind, target, point, strength, options = {}) {
@@ -111,11 +128,12 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
 
   function remove(item, wake = true) {
     supportByBody.delete(item.body);
+    grounded.delete(item.body);
     for (const [upper, supports] of supportByBody) {
       if (!supports.delete(item.body)) continue;
       const supported = byBody.get(upper);
       if (wake && supported && item.shotId && !supported.shotId) supported.shotId = item.shotId;
-      if (wake && upper.sleepState === Body.SLEEPING) upper.wakeUp();
+      if (wake && supported && upper.sleepState === Body.SLEEPING) wakeResting(supported);
       if (!supports.size) supportByBody.delete(upper);
     }
     byBody.delete(item.body);
@@ -125,13 +143,15 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
     disposeGroup(item.view);
   }
 
-  function markLanding(item, point, speed) {
+  function markLanding(item, point, speed, fractured = false) {
     item.landedAt = time;
+    if (item.part === undefined) onLanded?.(item, fractured, point);
     if (item.part === undefined) scoreTarget(item);
     if (landingCues.has(item.id)) return;
     landingCues.add(item.id);
     lastImpact = time;
-    targetCue('ground', item, { x: point.x, y: .025, z: point.z }, Math.min(1, .32 + speed * .12));
+    const strength = Math.min(1, .32 + speed * .12) * (item.asset.jar ? .48 : 1);
+    targetCue('ground', item, { x: point.x, y: .025, z: point.z }, strength);
   }
 
   function scoreTarget(item) {
@@ -164,14 +184,67 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
     };
   }
 
-  function split(target, ground = null) {
+  function spillJar(target, ground, strike) {
+    const { asset, body } = target;
+    if (jamSplash) {
+      // JamJar_<Flavor>_ExplodeParticle at the jar, or its _Ground_ version where it hits the sand.
+      const flavour = /JamJar_([A-Za-z]+)_3DParticle/.exec(asset.broken ?? '')?.[1];
+      const sizes = [asset.width, asset.height, asset.depth];
+      const long = sizes.indexOf(Math.max(...sizes));
+      const length = Math.max(1, Math.round(sizes[long] / .706));
+      jarLength.set(long === 0 ? 1 : 0, long === 1 ? 1 : 0, long === 2 ? 1 : 0);
+      const axis = body.quaternion.vmult(jarLength);
+      const at = ground ? new Vector3(ground.point.x, Math.min(body.position.y, asset.height / 2), ground.point.z)
+        : new Vector3(body.position.x, body.position.y, body.position.z);
+      jamSplash.play({ point: at, flavour, length, axis: new Vector3(axis.x, axis.y, axis.z), onGround: Boolean(ground) }, time);
+      return;
+    }
+    const hit = ground?.point ?? body.position;
+    const point = new Vec3(hit.x, .016, hit.z);
+    const span = Math.sqrt(asset.width * asset.depth);
+    const x = ground ? ground.x : body.position.x - (strike?.point.x ?? body.position.x);
+    const z = ground ? ground.z : body.position.z - (strike?.point.z ?? body.position.z);
+    const directionScale = (ground ? .68 : .56) / Math.max(ground ? 1.4 : .17, Math.hypot(x, z));
+    const onGround = Boolean(ground);
+    let anchor;
+    if (!ground) {
+      surfaceRay.from.copy(body.position);
+      surfaceRay.to.set(hit.x, -.025, hit.z);
+      surfaceRay.result.reset();
+      surfaceRay.updateDirection();
+      surfaceRay.intersectBodies([...decks]);
+      const surface = surfaceRay.result.body;
+      if (surface) {
+        point.y = surfaceRay.result.hitPointWorld.y + .016;
+        const local = surface.pointToLocalFrame(point);
+        const worldPoint = new Vec3();
+        anchor = (puddle, origin) => {
+          surface.pointToWorldFrame(local, worldPoint);
+          puddle.position.set((worldPoint.x - origin.position.x) / span, (worldPoint.y - origin.position.y) / span,
+            (worldPoint.z - origin.position.z) / span);
+          puddle.quaternion.copy(surface.quaternion);
+        };
+      }
+    }
+    liquidPool ??= createJarLiquidPool(scene);
+    liquidPool.play({
+      point, span, height: Math.max(.05, body.position.y - point.y) * (onGround ? .68 : 1),
+      color: asset.color, skin: getReskin(reskinKey(asset)), anchor, now: time,
+      onGround, directionX: x * directionScale, directionZ: z * directionScale,
+      onLand: () => feedback.playJarLiquid(point.x, Math.min(1, .48 + .42 * span), onGround),
+    });
+  }
+
+  function split(target, ground = null, strike = null) {
     const original = target.body;
     const { asset } = target;
+    const parts = ground ? asset.groundParts : asset.parts;
+    if (asset.jar) spillJar(target, ground, strike);
     const scatter = ground ? Math.min(.9, Math.sqrt(
-      2 * ground.energy * groundFragments.scatterFraction / (asset.parts.length * groundFragments.mass),
+      2 * ground.energy * groundFragments.scatterFraction / (parts.length * groundFragments.mass),
     )) : .24;
 
-    return asset.parts.map(({ view: template, offset, size }, part) => {
+    return parts.map(({ view: template, offset, size }, part) => {
       const position = original.pointToWorldFrame(new Vec3(offset.x, offset.y, offset.z));
       const velocity = original.getVelocityAtWorldPoint(position, new Vec3());
       const angularVelocity = original.angularVelocity.clone();
@@ -210,7 +283,7 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
         linearDamping: ground ? groundFragments.damping : .1,
         angularDamping: ground ? groundFragments.damping : .15,
       });
-      const view = template.clone(true);
+      const view = trackReskin(template.clone(true), reskinKey(asset));
       const item = {
         id: target.id, shotId: target.shotId, asset, body, view, visual: new TargetVisual(view), part,
         landedAt: ground ? time : null, groundShard: Boolean(ground),
@@ -232,21 +305,25 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
     });
   }
 
-  function add({ assetIndex, position }) {
-    const asset = prepareAsset(assetIndex);
+  function add({ assetIndex, original, position, yaw = 0, quaternion }) {
+    const asset = prepareAsset(assetIndex, original);
     const { height, jarProfile } = asset;
     const body = new Body({
-      mass: (asset.shape === 'box' ? 1.25 : .85) * asset.width / targetWidth,
+      mass: asset.massUnits !== undefined
+        ? asset.massUnits * tuning.massScale * (asset.stone ? tuning.stoneMass : asset.wood ? tuning.woodMass : 1)
+        : (asset.shape === 'box' ? 1.25 : .85) * asset.width / targetWidth,
       shape: jarProfile ? makeTargetShape(asset.width, height, jarProfile) : new Box(new Vec3(asset.width/2,height/2,asset.depth/2)),
-      material: surfaces.target,
+      material: asset.ice ? surfaces.ice : surfaces.target,
       position,
       linearDamping: .08, angularDamping: .12, sleepSpeedLimit: .12, sleepTimeLimit: .65,
     });
     if (jarProfile) applyJarInertia(body, jarProfile);
-    const view = new Group();
-    view.add(fit(asset));
+    if (quaternion) body.quaternion.copy(quaternion);
+    else if (yaw) body.quaternion.setFromEuler(0, yaw, 0);
+    const slot = new Group().add(fit(asset));
+    const view = trackReskin(new Group().add(slot), reskinKey(asset), slot);
     const item = {
-      id: nextId++, asset, body, view, visual: new TargetVisual(view),
+      id: nextId++, asset, body, view, slot, visual: new TargetVisual(view),
       landedAt: null, chipped: false, ground: null, hit: null, neighbor: null,
       startY: position.y, scored: false,
     };
@@ -277,6 +354,25 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
     return item;
   }
 
+  function wakeResting(item) {
+    item.body.wakeUp();
+    item.restMark = undefined;
+    item.restWindows = 0;
+  }
+
+  function isSupportAnchor(body) {
+    return decks.has(body) || body.type === Body.STATIC || body.type === Body.KINEMATIC;
+  }
+
+  function supportCanStillTouch(lower, upper) {
+    if (lower.aabbNeedsUpdate) lower.updateAABB();
+    if (upper.aabbNeedsUpdate) upper.updateAABB();
+    const { lowerBound: a, upperBound: b } = lower.aabb;
+    const { lowerBound: c, upperBound: d } = upper.aabb;
+    const slop = .025;
+    return a.x <= d.x && b.x >= c.x && a.z <= d.z && b.z >= c.z && b.y + slop >= c.y && a.y <= d.y;
+  }
+
   function trackSupports(asleep) {
     const previous = supportByBody;
     supportByBody = new Map();
@@ -286,7 +382,7 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
       const item = byBody.get(upper);
       const support = byBody.get(lower);
       if (!item || item.landedAt !== null) continue;
-      if (lower !== deck && (!support || support.part !== undefined || support.landedAt !== null)) continue;
+      if (!isSupportAnchor(lower) && (!support || support.part !== undefined || support.landedAt !== null)) continue;
       if (item.part !== undefined) {
         item.tableContactAt = time;
         continue;
@@ -297,8 +393,13 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
     for (const [upper, oldSupports] of previous) {
       const current = supportByBody.get(upper) ?? new Set();
       for (const lower of oldSupports) {
-        // Cannon skips sleeping pairs in the broad phase. Preserve the last confirmed support.
-        if (asleep.has(upper) && (lower === deck || asleep.has(lower))) current.add(lower);
+        // Preserve a confirmed contact only if Cannon could have skipped it and the bounds still touch.
+        const lowerItem = byBody.get(lower);
+        const skipped = lower.type === Body.STATIC || (asleep.has(lower) && lower.sleepState === Body.SLEEPING);
+        const valid = isSupportAnchor(lower) || (lowerItem && lowerItem.landedAt === null);
+        if (asleep.has(upper) && upper.sleepState === Body.SLEEPING && skipped && valid && supportCanStillTouch(lower, upper)) {
+          current.add(lower);
+        }
       }
       if (current.size) supportByBody.set(upper, current);
       const supported = byBody.get(upper);
@@ -311,16 +412,41 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
           }
         }
       }
-      if (upper.sleepState === Body.SLEEPING && [...oldSupports].some(lower => !current.has(lower))) {
-        upper.wakeUp();
+      if (supported && upper.sleepState === Body.SLEEPING && [...oldSupports].some(lower => !current.has(lower))) {
+        wakeResting(supported);
       }
+    }
+
+    // A stack can only stay asleep if a chain of contacts connects it to a real support.
+    grounded.clear();
+    const queue = [];
+    const above = new Map();
+    for (const [upper, supports] of supportByBody) {
+      for (const lower of supports) {
+        if (isSupportAnchor(lower)) {
+          if (!grounded.has(upper)) { grounded.add(upper); queue.push(upper); }
+        } else {
+          let supported = above.get(lower);
+          if (!supported) above.set(lower, supported = []);
+          supported.push(upper);
+        }
+      }
+    }
+    for (let index = 0; index < queue.length; index++) {
+      for (const upper of above.get(queue[index]) ?? []) {
+        if (!grounded.has(upper)) { grounded.add(upper); queue.push(upper); }
+      }
+    }
+    for (const target of targets) {
+      if (target.landedAt === null && target.body.sleepState === Body.SLEEPING && !grounded.has(target.body)) wakeResting(target);
     }
   }
 
   function chip(item) {
     const model = fit(item.asset, true);
-    disposeGroup(item.view.children[0]);
-    item.view.add(model);
+    disposeGroup(item.slot.children[0]);
+    item.slot.add(model);
+    refreshReskin(item.view, reskinKey(item.asset));
     item.chipped = true;
   }
 
@@ -328,12 +454,34 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
     if (item.ground) {
       const ground = item.ground;
       item.ground = null;
-      markLanding(item, ground.point, ground.speed);
-      const threshold = groundFractureSpeed * (item.chipped ? .75 : 1);
-      if (ground.speed < threshold) return null;
-      targetCue('fracture', item, { x: ground.point.x, y: .065, z: ground.point.z },
-        Math.min(.72, .32 + ground.speed * .075), { grounded: true });
+      // Reaching the sand completes a fall even after a slow slide or a gentle landing.
+      markLanding(item, ground.point, ground.speed, true);
+      if (!item.asset.jar) {
+        targetCue('fracture', item, { x: ground.point.x, y: .065, z: ground.point.z },
+          Math.min(.72, .32 + ground.speed * .075), { grounded: true });
+      }
       return split(item, ground);
+    }
+    // OpeningRocket: the target goes to pieces at once, and its blast (FirstHitBoomPower) pushes what is near it.
+    if (item.blast) {
+      const blast = item.blast;
+      item.blast = null;
+      scoreTarget(item);
+      lastImpact = time;
+      for (const other of targets) {
+        if (other === item || other.landedAt !== null) continue;
+        const away = other.body.position.vsub(item.body.position);
+        const distance = away.length();
+        if (distance > blast.radius || distance < 1e-4) continue;
+        away.scale((1 - distance / blast.radius) * blast.power / distance, away);
+        away.y += Math.abs(away.x + away.z) * .25;
+        other.body.wakeUp();
+        other.body.velocity.vadd(away, other.body.velocity);
+        other.shotId ??= item.shotId;
+      }
+      if (!item.asset.jar) targetCue('fracture', item, blast.point, 1, { normal: blast.normal });
+      onBroken?.(item);
+      return split(item, null, blast);
     }
     const carriesLoad = [...supportByBody.values()].some(supports => supports.has(item.body));
     if (item.hit) {
@@ -341,12 +489,19 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
       scoreTarget(item);
       item.hit = null;
       lastImpact = time;
-      const breaks = item.asset.parts.length > 1 && hit.energy >= shotFractureEnergy
-        && (carriesLoad || item.chipped || hit.energy >= directFractureEnergy);
-      targetCue(breaks ? 'fracture' : 'hit', item, hit.point,
-        Math.min(1, .28 + .66 * Math.sqrt(hit.energy / shotFractureEnergy)), { normal: hit.normal });
-      if (breaks) return split(item);
-      if (!item.chipped && hit.energy >= chipEnergy) chip(item, hit);
+      // The original game's ball breaks only paint jars, every time; other objects break on the sand.
+      const breaks = item.asset.parts.length > 1 && (item.asset.original ? item.asset.jar
+        : hit.energy >= shotFractureEnergy && (carriesLoad || item.chipped || hit.energy >= directFractureEnergy()));
+      // An original object struck whole shows the game's own first-hit flash instead (hit-effect.js).
+      if ((breaks && !item.asset.jar) || !item.asset.original) {
+        targetCue(breaks ? 'fracture' : 'hit', item, hit.point,
+          Math.min(1, .28 + .66 * Math.sqrt(hit.energy / shotFractureEnergy)), { normal: hit.normal });
+      }
+      if (breaks) {
+        onBroken?.(item);
+        return split(item, null, hit);
+      }
+      if (!item.chipped && hit.energy >= chipEnergy()) chip(item, hit);
     }
     if (item.neighbor) {
       const contact = item.neighbor;
@@ -396,8 +551,21 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
     time = now;
     settling = settlingStage;
     const asleep = new Set(world.bodies.filter(body => body.sleepState === Body.SLEEPING));
-    for (const body of floorDebris) body.force.y -= body.mass * gravity * (groundFragments.gravityScale - 1);
+    for (const body of floorDebris) body.force.y += body.mass * world.gravity.y * (groundFragments.gravityScale - 1);
     world.step(step);
+    // collide fires only when a pair first touches. Contacts made during warmup must also
+    // be consumed once play starts, including bodies already asleep on the sand.
+    if (!settling) {
+      for (const contact of world.contacts) {
+        if (!contact.enabled) continue;
+        const body = contact.bi === floor ? contact.bj : contact.bj === floor ? contact.bi : null;
+        const item = byBody.get(body);
+        if (!item || item.landedAt !== null) continue;
+        const { point } = contactCue(body, contact);
+        if (item.part !== undefined) landFragment(item, point);
+        else if (!item.ground) groundImpact(item, point);
+      }
+    }
     // Resolve the source before a landing or a fracture consumes this frame's contact.
     for (const item of targets) {
       const contact = item.neighbor;
@@ -416,8 +584,10 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
         const tilt = body.quaternion.x ** 2 + body.quaternion.z ** 2;
         if (drop > item.asset.height * .28 || tilt > .12) scoreTarget(item);
       }
-      // Fast, spinning bodies can cross the plane between contact checks.
-      if (item.landedAt === null && body.position.y < 0) {
+      // Use the hull's bottom: a long or tilted target can cross the sand while its centre
+      // stays above zero. This also recovers sleeping contacts omitted by the solver.
+      if (body.aabbNeedsUpdate) body.updateAABB();
+      if (item.landedAt === null && body.aabb.lowerBound.y <= .001) {
         const point = { x: body.position.x, y: 0, z: body.position.z };
         if (item.part !== undefined) landFragment(item, point);
         else if (!item.ground) groundImpact(item, point);
@@ -425,7 +595,7 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
         body.velocity.y = Math.max(0, body.velocity.y);
       }
       if (item.part !== undefined) updateDebris(item);
-      else if (item.landedAt === null && (item.hit || item.ground || item.neighbor)) {
+      else if (item.landedAt === null && (item.hit || item.ground || item.neighbor || item.blast)) {
         const pieces = updateTarget(item);
         if (pieces) {
           fragments.push(...pieces);
@@ -452,12 +622,16 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
     get items() { return items; },
     get targets() { return targets; },
     get lastImpact() { return lastImpact; },
-    reset(deckBody) {
+    hasSupport: body => grounded.has(body),
+    // The first deck body steers settling and scoring; any of them supports targets.
+    reset(deckBody, otherDecks = []) {
       supportByBody.clear();
+      grounded.clear();
       items.forEach(item => remove(item, false));
       items = [];
       targets = [];
       deck = deckBody;
+      decks = new Set([deckBody, ...otherDecks]);
       deckStartY = deck.position.y;
       nextId = 0;
       lastImpact = -Infinity;
@@ -465,8 +639,23 @@ export function createImpactPlayfield({ scene, world, floor, surfaces, feedback,
       skitterCues.clear();
       neighborCueTimes.clear();
       feedback.clear();
+      liquidPool?.clear();
+      jamSplash?.clear();
     },
     add,
+    // A rocket strikes target at point: it breaks on the next step and pushes neighbours within radius.
+    explode(target, { point, normal, power, radius, shotId }) {
+      if (!targets.includes(target) || target.landedAt !== null) return false;
+      target.shotId ??= shotId;
+      target.blast = { point, normal, power, radius, energy: power * power };
+      target.body.wakeUp();
+      return true;
+    },
     step: tick,
+    jamSplash,
+    drawEffects: now => { liquidPool?.draw(now); jamSplash?.draw(now); },
+    // The Tuning tab's Preview: a strawberry jar bursting at point.
+    previewJam: (point, now) => jamSplash?.play({ point, flavour: 'Strawberry' }, now),
+    disposeEffects: () => { liquidPool?.dispose(); jamSplash?.dispose(); },
   };
 }

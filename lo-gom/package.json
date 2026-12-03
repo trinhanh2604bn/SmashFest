@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "mcp:assets": "node scripts/asset-mcp.mjs",
+    "mcp:assets:http": "node scripts/asset-mcp.mjs --http"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "5.3.0",
@@ -14,6 +16,8 @@
     "three": "0.180.0"
   },
   "devDependencies": {
-    "vite": "7.2.2"
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "vite": "7.2.2",
+    "zod": "4.6.7"
   }
 }

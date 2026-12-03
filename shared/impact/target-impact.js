@@ -1,4 +1,6 @@
-import { Box, ContactMaterial, ConvexPolyhedron, Material, Vec3 } from 'cannon-es';
+import { Box, ContactMaterial, ConvexPolyhedron, Material, SAPBroadphase, Vec3 } from 'cannon-es';
+import { installFastSeparatingAxis } from './fast-sat.js';
+import { installFrictionAverageFix } from './friction-average.js';
 
 export const shotFractureEnergy = 26;
 export const gravity = 9.81;
@@ -33,6 +35,12 @@ export function measureContact(contact, minimumSpeed) {
 }
 
 export function configureImpactWorld(world) {
+  // Same contacts as Cannon's own test, about five times faster for two jars (see fast-sat.js).
+  installFastSeparatingAxis();
+  // Averaged friction acts where the bodies touch, so turning tables carry what stands on them.
+  installFrictionAverageFix();
+  // Sweep along the table instead of testing every pair in a large pile of targets and shards.
+  world.broadphase = new SAPBroadphase(world);
   world.broadphase.useBoundingBoxes = true;
   world.narrowphase.enableFrictionReduction = true;
   world.solver.iterations = 24;
@@ -60,7 +68,15 @@ export function configureImpactWorld(world) {
   world.addContactMaterial(new ContactMaterial(deck, ball, { friction: .28, restitution: .16 }));
   world.addContactMaterial(new ContactMaterial(target, airborne, { friction: .14, restitution: 0 }));
   world.addContactMaterial(new ContactMaterial(deck, airborne, { friction: .43, restitution: .02 }));
-  return { target, floor, deck, ball, airborne, fragment };
+  // Ice blocks of the original levels: their physic material has 0.05 friction against everything.
+  const ice = new Material('ice');
+  for (const other of [target, deck, ball, airborne, ice]) {
+    world.addContactMaterial(new ContactMaterial(other, ice, { friction: .05, restitution: 0 }));
+  }
+  world.addContactMaterial(new ContactMaterial(floor, ice, {
+    friction: .72, restitution: 0, contactEquationStiffness: 8e5, contactEquationRelaxation: 7,
+  }));
+  return { target, floor, deck, ball, airborne, fragment, ice };
 }
 
 export function applyJarInertia(body, profile) {
@@ -106,8 +122,10 @@ export function makeTargetShape(width, height, jarProfile) {
   if (!jarProfile) return new Box(new Vec3(width / 2, height / 2, width / 2));
 
   const sides = 8;
+  // Offset by half a step so a flat face, not a vertical edge, faces the cannon (+z). Cannon's
+  // sphere test can miss a ball that meets the hull right on a vertical edge.
   const vertices = jarProfile.flatMap(({ y, radius }) => Array.from({ length: sides }, (_, i) => {
-    const angle = i * 2 * Math.PI / sides;
+    const angle = (i + .5) * 2 * Math.PI / sides;
     return new Vec3(radius * Math.cos(angle), y, radius * Math.sin(angle));
   }));
   const bottom = Array.from({ length: sides }, (_, i) => i);
@@ -127,4 +145,21 @@ export function makeTargetShape(width, height, jarProfile) {
   hull.uniqueEdges = distinctAxes(hull.uniqueEdges);
   hull.uniqueAxes = distinctAxes(hull.faceNormals);
   return hull;
+}
+
+// Cannon balls collide as an icosahedron. Cannon's sphere-versus-hull test can let a ball slip through a
+// target when it meets a hull edge (common for shots that drop onto a tier from above); hull-versus-hull
+// uses separating axes and holds.
+export function makeBallShape(radius) {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const scale = radius / Math.hypot(1, t);
+  const vertices = [
+    [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t],
+    [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1],
+  ].map(([x, y, z]) => new Vec3(x * scale, y * scale, z * scale));
+  const faces = [
+    [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+  ];
+  return new ConvexPolyhedron({ vertices, faces });
 }

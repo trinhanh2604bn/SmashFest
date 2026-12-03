@@ -21,7 +21,8 @@ export async function writeModel(file, scene, animations, colorMaps) {
       const json = writer.json;
       json.images ??= [];
       json.textures ??= [];
-      const source = json.images.push({ mimeType: 'image/jpeg', bufferView }) - 1;
+      const mimeType = String(file).toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      const source = json.images.push({ mimeType, bufferView }) - 1;
       const index = json.textures.push({ source }) - 1;
       definition.pbrMetallicRoughness.baseColorTexture = { index };
     },

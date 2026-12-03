@@ -126,6 +126,9 @@ function start() {
   const surfaces = configureImpactWorld(world);
   const floor = new Body({ mass: 0, shape: new Plane(), material: surfaces.floor, collisionFilterGroup: floorGroup });
   floor.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+  // A static body's bounds are only computed on creation; refresh them now that the plane lies flat, or SAP
+  // broadphase keeps the upright plane's bounds (z <= 0) and anything in front of the tables falls through the sand.
+  floor.aabbNeedsUpdate = true;
   world.addBody(floor);
   let deck;
   const marker = new T.Mesh(new T.RingGeometry(.09, .12, 32), new T.MeshBasicMaterial({

@@ -7,6 +7,8 @@ const profiles = {
   neighbor: { duration: .075, pitch: 510, fall: .63, filter: 1800, tone: .055, noise: .08, level: .36 },
   ground: { duration: .15, pitch: 113, fall: .50, filter: 450, tone: .09, noise: .13, level: .50 },
   skitter: { duration: .08, pitch: 285, fall: .56, filter: 1100, tone: .018, noise: .05, level: .34 },
+  jarSplash: { duration: .184, pitch: 284, fall: .42, filter: 1120, filterFall: .40, tone: .055, noise: .20, wave: 'sine' },
+  jarGroundSplash: { duration: .155, pitch: 233, fall: .48, filter: 890, filterFall: .51, tone: .035, noise: .16, wave: 'sine' },
   win: { duration: .31, pitch: 520, fall: 850 / 520, tone: .16, wave: 'sine' },
   lose: { duration: .27, pitch: 270, fall: 112 / 270, tone: .15, wave: 'sine' },
 };
@@ -113,8 +115,12 @@ export function createImpactAudio(metal = false) {
     const texture = audio.createBufferSource();
     texture.buffer = noise;
     const filter = audio.createBiquadFilter();
-    filter.type = ceramic ? 'bandpass' : 'lowpass';
-    filter.frequency.value = voice.filter * weight;
+    filter.type = ceramic || voice.filterFall ? 'bandpass' : 'lowpass';
+    if (voice.filterFall) {
+      filter.Q.value = 1.1;
+      filter.frequency.setValueAtTime(voice.filter * weight, now);
+      filter.frequency.exponentialRampToValueAtTime(voice.filter * voice.filterFall * weight, end);
+    } else filter.frequency.value = voice.filter * weight;
     const transient = audio.createGain();
     transient.gain.setValueAtTime(Math.max(.0002, voice.noise * strength * weight), now);
     transient.gain.exponentialRampToValueAtTime(.0001, end);

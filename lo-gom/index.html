@@ -3,72 +3,358 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101417">
-  <title>SmashFest · Editor màn chơi</title>
+  <meta name="theme-color" content="#eef0f6">
+  <title>SmashFest Editor</title>
+  <meta name="claude:viewport-fit-sides" content="cover">
 </head>
 <body>
-  <header class="mast"><div class="wordmark"><span class="brand-icon" aria-hidden="true">✹</span> SmashFest</div><span class="divider"></span><span>Game editor</span><a class="jump" href="#editor">Điều chỉnh ↓</a></header>
-  <main class="workspace">
-    <section id="editor" class="editor" aria-labelledby="editor-title">
-      <header class="heading"><small>SMASHFEST · VỊNH NẮNG</small><h1 id="editor-title">Editor &amp; xưởng 3D</h1></header>
-      <nav class="tabs" aria-label="Công cụ editor">
-        <button data-panel="settings" aria-pressed="true">Điều chỉnh</button><button data-panel="library" aria-pressed="false">Màn chơi</button><button data-panel="history" aria-pressed="false">Chơi thử</button>
-        <button data-panel="workshop" aria-pressed="false">Xưởng 3D</button>
-      </nav>
-      <div class="pane" id="workshop" hidden>
-        <h2>Thư viện Vịnh Nắng</h2>
-        <div class="setting-grid">
-          <label>Model<select id="asset-choice"></select></label>
-          <label>Trạng thái<select id="asset-state"></select></label>
+  <div class="workbench">
+    <section class="panel" aria-label="Bảng điều khiển" data-en-aria="Control panel">
+      <div class="panel-head">
+        <h1 class="panel-title">SmashFest <span class="title-thin" data-en="Game Editor">Trình chỉnh sửa</span></h1>
+        <div class="language-switch" role="group" aria-label="Ngôn ngữ" data-en-aria="Language">
+          <button type="button" lang="vi" value="vi" aria-pressed="true">Tiếng Việt</button>
+          <button type="button" lang="en" value="en" aria-pressed="false">English</button>
         </div>
-        <div class="actions"><button id="asset-demo">Thử va chạm</button><button id="asset-reset">Đặt lại</button><button id="asset-export">Tải GLB</button></div>
-        <p id="asset-help" role="status"></p>
-        <div class="setting-grid" id="asset-sliders"></div>
-        <details><summary>Khung hình đối chiếu từ video</summary><div id="reference-grid"></div></details>
       </div>
-      <div class="pane" id="settings">
-        <div class="level-card">
-          <div class="level-info"><small>MÀN <b id="level-number">01</b> / <span id="level-count"></span></small><h2 id="level-name">Sân phơi gốm</h2><p id="level-summary"></p></div>
-          <div class="diagram" id="diagram" aria-label="Sơ đồ xếp mục tiêu trên bàn"></div>
+      <p class="panel-subtitle" id="build-label">build…</p>
+      <!-- Level controls: here while editing; workbench.js puts them on top of the game in play mode. -->
+      <section class="play-controls" id="play-controls" aria-label="Điều khiển màn chơi" data-en-aria="Level controls">
+        <select id="levels" aria-label="Chọn màn" data-en-aria="Choose a level"></select>
+        <div class="toolbar">
+          <button class="button" id="reset" type="button" data-en="Restart">Chơi lại</button>
+          <button class="button" id="advance" type="button" data-en="Next level">Màn tiếp</button>
+          <button class="button" id="level-home" type="button" data-en="Home">Trang chủ</button>
+          <button class="button" id="sound" type="button" aria-pressed="true">Âm thanh: bật</button>
+          <a class="button editor-only" href="#play" data-en="Play mode">Chế độ chơi</a>
+          <a class="button play-only" id="editor-mode" href="#" data-en="Back to Editor">Về Editor</a>
         </div>
-        <section class="settings-card"><h2>Thiết lập lượt chơi</h2>
-          <div class="setting-grid">
-            <label>Màn chơi<select id="levels" aria-label="Chọn màn chơi"></select></label>
-            <label>Lực bắn<select id="shot-speed"><option value="11">Nhẹ</option><option value="24" selected>Chuẩn</option><option value="30">Mạnh</option></select></label>
-            <div><span>Góc máy</span><button id="view-mode" aria-keyshortcuts="V" aria-pressed="true" disabled>Góc thứ nhất</button></div>
-            <div><span>Âm thanh</span><button id="sound" aria-pressed="true">Đang bật</button></div>
-          </div>
-          <footer class="actions"><button id="reset">↻ &nbsp; Chơi lại</button><button id="advance">Màn tiếp theo →</button></footer>
-        </section>
-        <p id="hint" role="status">Đang tải sân chơi…</p>
+        <p class="stage-status" role="status"><b id="level-name">–</b> · <span data-en="Balls">Bóng</span> <b id="shots">–</b> · <span data-en="Objects">Vật</span> <b id="targets">–</b> · <span data-en="Stage">Chặng</span> <b id="stage">–</b><span id="level-number" hidden></span></p>
+        <p class="how-to-play" id="hint" role="status">Đang tải sân chơi…</p>
+      </section>
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" id="tab-tuning" data-tab="tuning" aria-selected="false" aria-controls="panel-tuning" data-en="Tuning">Tinh chỉnh</button>
+        <button class="tab" role="tab" id="tab-levels" data-tab="levels" aria-selected="true" aria-controls="panel-levels" data-en="Levels">Màn chơi</button>
+        <button class="tab" role="tab" id="tab-designer" data-tab="designer" aria-selected="false" aria-controls="panel-designer" data-en="Level designer">Thiết kế màn</button>
+        <button class="tab" role="tab" id="tab-versions" data-tab="versions" aria-selected="false" aria-controls="panel-versions" data-en="Versions">Phiên bản</button>
+        <button class="tab" role="tab" id="tab-playtest" data-tab="playtest" aria-selected="false" aria-controls="panel-playtest" data-en="Play-test">Chơi thử</button>
+        <button class="tab" role="tab" id="tab-workshop" data-tab="workshop" aria-selected="false" aria-controls="panel-workshop" data-en="3D workshop">Xưởng 3D</button>
+        <button class="tab" role="tab" id="tab-checks" data-tab="checks" aria-selected="false" aria-controls="panel-checks" data-en="Checks">Kiểm tra</button>
+        <button class="tab" role="tab" id="tab-status" data-tab="status" aria-selected="false" aria-controls="panel-status" data-en="Status">Trạng thái</button>
       </div>
-      <div class="pane" id="library" hidden><h2>Danh sách màn chơi</h2><div id="level-list"></div></div>
-      <div class="pane" id="history" hidden><h2>Kết quả chơi thử</h2><p id="history-empty">Các lượt thắng hoặc hết đạn trong phiên này sẽ xuất hiện ở đây.</p><ol id="attempts"></ol></div>
-      <a class="back-to-game" href="#preview">Quay lại sân chơi ↑</a>
-    </section>
-    <div id="split" class="grip" role="separator" aria-orientation="vertical" aria-controls="editor preview" aria-label="Điều chỉnh chiều rộng hai khung" title="Kéo để đổi chiều rộng · Nhấp đúp để đặt lại" tabindex="0"></div>
-    <section class="preview" id="preview" aria-label="Bản chơi trực tiếp">
-      <header class="preview-head"><h2><i></i> Chơi trực tiếp</h2><span>VỊNH NẮNG</span></header>
-      <div class="game">
-        <div id="arena" aria-label="Sân chơi 3D"></div>
-        <div class="game-score"><span>Điểm</span><strong id="score">0</strong></div>
-        <div id="last-shot" role="status" hidden>Viên đạn cuối</div>
-        <div id="combo" role="status" hidden><strong></strong><span></span></div>
-        <section id="result" hidden role="region" aria-labelledby="result-title">
-          <div class="sheet">
-            <div id="stars"><span>★</span><span>★</span><span>★</span></div>
-            <small id="result-kicker"></small><h2 id="result-title" tabindex="-1"></h2>
-            <strong id="round-points"></strong><p id="result-detail"></p>
-            <img class="lineup" src="/src/models/result-lineup.webp" alt="Hũ việt quất, thùng gỗ, hũ cam và hũ nho">
-            <div class="result-actions"><button id="start" class="primary">Bắt đầu chơi →</button><button id="next" class="primary">Màn tiếp theo →</button><button id="retry">Chơi lại</button></div>
+
+      <div class="tab-body" id="panel-tuning" role="tabpanel" aria-labelledby="tab-tuning" hidden>
+        <p class="note" data-en="Drag to change how the game feels. Changes apply at once, play straight away, and are saved as a draft for everyone editing.">Kéo để đổi cảm giác chơi. Thay đổi áp dụng ngay, chơi thử được luôn và được lưu thành bản nháp chung cho mọi người đang sửa.</p>
+        <div class="toolbar">
+          <button class="button" id="tuning-undo" type="button" disabled data-en="Undo">Hoàn tác</button>
+          <button class="button" id="tuning-redo" type="button" disabled data-en="Redo">Làm lại</button>
+          <button class="button" id="tuning-reset" type="button" data-en="Reset to default">Về mặc định</button>
+          <button class="button" id="tuning-copy" type="button" data-en="Copy values">Chép giá trị</button>
+          <input id="tuning-search" type="search" placeholder="Tìm thông số…" data-en-placeholder="Find a value…" aria-label="Tìm thông số" data-en-aria="Find a value">
+        </div>
+        <div id="tuning-groups"></div>
+        <p class="note" id="tuning-empty" hidden data-en="No values match.">Không có thông số phù hợp.</p>
+        <section class="default-box" aria-labelledby="default-title">
+          <h2 class="group-title" id="default-title" data-en="Game defaults">Mặc định của game</h2>
+          <p class="note" id="default-status"></p>
+          <ul class="changes" id="default-changes" hidden></ul>
+          <div class="toolbar">
+            <button class="button button-primary" id="default-propose" type="button" data-en="Save as default…">Lưu làm mặc định…</button>
+            <button class="button button-primary" id="default-confirm" type="button" hidden data-en="Confirm">Xác nhận</button>
+            <button class="button" id="default-cancel" type="button" hidden data-en="Cancel">Thôi</button>
           </div>
         </section>
-        <div id="error" hidden role="alert">Chưa tải được sân chơi 3D. Hãy kiểm tra WebGL rồi tải lại trang.</div>
       </div>
-      <footer class="telemetry"><div><span>Đạn còn</span><strong id="shots">–</strong></div><div><span>Mục tiêu</span><strong id="targets">–</strong></div><div><span>Chặng</span><strong id="stage">–</strong></div></footer>
-      <div id="height-grip" class="grip" role="separator" aria-orientation="horizontal" aria-controls="preview" aria-label="Điều chỉnh chiều cao sân chơi" aria-valuemin="330" aria-valuemax="1400" title="Kéo để đổi chiều cao · Nhấp đúp để đặt lại" tabindex="0"></div>
+
+      <div class="tab-body" id="panel-levels" role="tabpanel" aria-labelledby="tab-levels">
+        <p class="note" data-en="Pick a level to play it on the right; double-click to open it in the level designer. All 1000 levels of the game are here, plus the ones you make.">Chọn một màn để chơi ở bên phải; nhấp đúp để mở trong trình thiết kế. Có đủ 1000 màn của game và các màn bạn tạo thêm.</p>
+        <section class="current-level" aria-labelledby="level-current">
+          <div><h2 class="current-title" id="level-current"></h2><p class="level-meta" id="level-current-meta"></p></div>
+          <div class="toolbar">
+            <button class="button button-primary" id="level-edit" type="button" data-en="Edit this level">Sửa màn này</button>
+            <button class="button" id="level-new" type="button" data-en="New level">Màn mới</button>
+            <button class="button" id="level-duplicate" type="button" data-en="Duplicate">Nhân bản</button>
+            <button class="button" id="level-discard" type="button" hidden></button>
+            <button class="button" id="level-export-all" type="button" data-en="Save edited levels">Lưu các màn đã sửa</button>
+          </div>
+          <p class="check-result" id="level-status" role="status"></p>
+        </section>
+        <div class="filter-bar">
+          <input id="level-search" type="search" placeholder="Số màn hoặc tên…" data-en-placeholder="Level number or name…" aria-label="Tìm màn" data-en-aria="Find a level">
+          <select id="level-difficulty" aria-label="Độ khó" data-en-aria="Difficulty">
+            <option value="all" data-en="Every difficulty">Mọi độ khó</option>
+            <option value="0" data-en="Normal">Thường</option>
+            <option value="1" data-en="Hard">Khó</option>
+            <option value="2" data-en="Super Hard">Siêu khó</option>
+          </select>
+          <label class="check-inline"><input id="level-edited" type="checkbox"><span data-en="Edited only">Chỉ màn đã sửa</span></label>
+          <span class="level-meta" id="level-found"></span>
+        </div>
+        <div class="chips" id="level-chips" aria-label="Lọc theo đặc điểm" data-en-aria="Filter by feature"></div>
+        <ul class="level-list" id="level-list"></ul>
+        <button class="button" id="level-more" type="button" hidden data-en="Show 60 more">Xem thêm 60 màn</button>
+        <p class="note" id="store-note"></p>
+      </div>
+
+      <div class="tab-body" id="panel-designer" role="tabpanel" aria-labelledby="tab-designer" hidden>
+        <p class="note" id="designer-empty" hidden data-en="This level is one of the older hand-built layouts, which the designer cannot edit. Pick a level from the game's 1000 or make a new one.">Màn này là bố cục tự dựng cũ, trình thiết kế chưa sửa được. Hãy chọn một trong 1000 màn của game hoặc tạo màn mới.</p>
+        <div id="designer-root"></div>
+      </div>
+
+      <div class="tab-body" id="panel-versions" role="tabpanel" aria-labelledby="tab-versions" hidden>
+        <div class="group">
+          <label class="group-title" for="version-note" data-en="Note for this version">Ghi chú cho phiên bản này</label>
+          <textarea id="version-note" rows="2" maxlength="300" placeholder="Ví dụ: bóng chậm hơn, màn 12 thêm bàn xoay" data-en-placeholder="For example: slower ball, level 12 gets a turning table"></textarea>
+          <div class="toolbar">
+            <button class="button button-primary" id="version-save" type="button" data-en="Save version">Lưu phiên bản</button>
+            <button class="button" id="version-undo" type="button" hidden data-en="Undo the restore">Hoàn tác khôi phục</button>
+          </div>
+        </div>
+        <p class="note" id="versions-note" role="status"></p>
+        <ul class="versions" id="versions-list"></ul>
+      </div>
+
+      <div class="tab-body" id="panel-playtest" role="tabpanel" aria-labelledby="tab-playtest" hidden>
+        <p class="note" id="playtest-note"></p>
+        <div class="toolbar">
+          <button class="button button-primary" id="playtest-refresh" type="button" data-en="Refresh">Làm mới</button>
+          <select id="playtest-scope" aria-label="Tính lượt nào" data-en-aria="Which plays to count">
+            <option value="build" data-en="This build">Bản dựng này</option>
+            <option value="all" data-en="All builds">Mọi bản dựng</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table class="numbers" id="playtest-table" hidden>
+            <thead><tr>
+              <th scope="col" data-en="Level">Màn</th><th scope="col" data-en="Plays">Lượt</th><th scope="col" data-en="Players">Người</th>
+              <th scope="col" data-en="Win %">Thắng %</th><th scope="col" data-en="Balls">Bóng</th><th scope="col" data-en="Time">Thời gian</th><th scope="col" data-en="FPS">Khung/s</th>
+            </tr></thead>
+            <tbody id="playtest-rows"></tbody>
+          </table>
+        </div>
+        <p class="note" data-en="Balls and time are medians over winning plays; balls read used / given. Frame rate is the median, then the slowest tenth.">Bóng và thời gian là trung vị của các lượt thắng; bóng ghi đã dùng / được cấp. Khung hình là trung vị, sau dấu gạch là mức chậm nhất 10%.</p>
+        <section class="default-box" aria-labelledby="session-title">
+          <h2 class="group-title" id="session-title" data-en="Plays in this session">Lượt chơi trong phiên này</h2>
+          <p class="note" id="session-empty" data-en="Wins and out-of-balls in this session show here.">Các lượt thắng hoặc hết bóng trong phiên này sẽ hiện ở đây.</p>
+          <ol class="session-log" id="session-log"></ol>
+        </section>
+      </div>
+
+      <div class="tab-body" id="panel-workshop" role="tabpanel" aria-labelledby="tab-workshop" hidden>
+        <div class="workshop-scroll">
+        <div class="workshop-layout">
+          <div class="workshop-model-bar">
+            <label class="workshop-field"><span data-en="Model">Model</span><select id="asset-choice"></select></label>
+            <label class="workshop-field"><span data-en="State">Trạng thái</span><select id="asset-state"></select></label>
+          </div>
+          <section class="workshop-preview" aria-labelledby="asset-preview-title">
+            <div class="workshop-head">
+              <h2 class="current-title" id="asset-preview-title" data-en="3D preview">Xem trước 3D</h2>
+              <div class="toolbar">
+                <button class="button" type="button" id="asset-compare" aria-pressed="false" data-en="Before / After">Trước / Sau</button>
+                <button class="button" type="button" id="asset-baseline" data-en="Set baseline" hidden>Lấy làm mốc</button>
+              </div>
+            </div>
+            <div id="asset-viewport">
+              <div id="asset-comparison-labels" hidden>
+                <span data-en="Before">Trước</span><span data-en="After">Sau</span>
+              </div>
+            </div>
+            <p class="note" id="asset-help" role="status"></p>
+            <div class="workshop-view-actions toolbar">
+              <button class="button" type="button" id="asset-fit" data-en="Fit model">Vừa khung</button>
+              <button class="button" id="asset-demo" type="button" data-en="Try a hit">Thử va chạm</button>
+              <button class="button" id="asset-replay" type="button" data-en="Replay animation" hidden>Phát lại chuyển động</button>
+              <button class="button" type="button" id="asset-game-light" aria-pressed="false" data-en="Game lighting">Ánh sáng game</button>
+              <button class="button" type="button" id="asset-game-view" data-en="Game camera">Góc nhìn game</button>
+            </div>
+            <details class="workshop-disclosure">
+              <summary data-en="View and lighting details">Góc xem và thông tin ánh sáng</summary>
+              <p class="note" id="asset-game-guide"></p>
+              <div class="toolbar view-presets" role="group" aria-label="Góc xem nhanh" data-en-aria="Quick views">
+                <button class="button" type="button" data-view="front" data-en="Front">Mặt trước</button>
+                <button class="button" type="button" data-view="side" data-en="Side">Mặt bên</button>
+                <button class="button" type="button" data-view="bottom" data-en="Bottom">Mặt đáy</button>
+                <button class="button" type="button" data-view="top" data-en="Top">Mặt trên</button>
+              </div>
+              <div id="asset-camera-sliders" class="slider-grid"></div>
+            </details>
+          </section>
+          <div class="workshop-tools">
+            <section class="workshop-card workshop-lighting" aria-labelledby="asset-lighting-title">
+              <h2 class="current-title" id="asset-lighting-title" data-en="Lighting &amp; gloss">Ánh sáng và độ bóng</h2>
+              <div id="asset-finish-controls" hidden></div>
+              <details class="workshop-disclosure">
+                <summary data-en="Studio lights and reflections">Đèn studio và môi trường phản chiếu</summary>
+                <div class="workshop-studio-fields">
+                  <label class="workshop-field"><span data-en="Lighting rig">Bộ đèn</span><select id="asset-light-rig"><option value="original" data-en="Follow highlight direction">Theo hướng vệt sáng</option><option value="soft" data-en="Soft studio">Studio dịu</option><option value="daylight" data-en="Warm daylight">Nắng ấm</option><option value="rim" data-en="Rim lighting">Sáng viền</option></select></label>
+                  <label class="workshop-field"><span data-en="Preview reflection environment">Môi trường phản chiếu khi xem trước</span><select id="asset-environment"><option value="original" data-en="Game environment">Môi trường game</option><option value="studio">Poly Haven · Studio Small 03</option><option value="none" data-en="Off">Tắt</option></select></label>
+                </div>
+                <div id="asset-studio-sliders" class="slider-grid"></div>
+                <div class="toolbar">
+                  <button class="button" type="button" id="asset-hdr-load" data-en="Load HDRI">Nhập HDRI</button>
+                  <button class="button" type="button" id="asset-studio-reset" data-en="Reset studio">Đặt lại studio</button>
+                  <input id="asset-hdr-file" type="file" accept=".hdr" hidden>
+                </div>
+                <p class="note" id="asset-studio-status" role="status"></p>
+              </details>
+            </section>
+            <section id="asset-reskin" class="workshop-card" aria-labelledby="reskin-title">
+              <h2 class="current-title" id="reskin-title" data-en="Color and effects">Màu và hiệu ứng</h2>
+              <div id="reskin-controls"></div>
+            </section>
+            <details class="workshop-card workshop-disclosure" id="asset-video-panel">
+              <summary data-en="Create from video">Tạo từ video</summary>
+              <div class="toolbar">
+                <button class="button" type="button" id="asset-video-open" data-en="Choose video">Chọn video</button>
+                <input id="asset-video-file" type="file" accept="video/*,.mp4,.webm,.mov" hidden>
+              </div>
+              <div id="asset-video-controls" hidden>
+                <div class="workshop-video-stage" id="asset-video-stage">
+                  <video id="asset-video-player" preload="metadata" muted playsinline></video>
+                  <div class="workshop-video-crop" id="asset-video-crop" hidden></div>
+                </div>
+                <div class="workshop-video-timeline">
+                  <button class="button" type="button" id="asset-video-play">Phát</button>
+                  <input id="asset-video-time" type="range" min="0" max="0" step=".01" value="0" aria-label="Thời điểm trong video" data-en-aria="Video position">
+                  <output id="asset-video-clock"></output>
+                </div>
+                <p class="note" data-en="Pause at a clear angle. Drag over one asset in the video to crop it.">Dừng ở góc nhìn rõ. Kéo một vùng trên video để khoanh asset.</p>
+                <label class="workshop-field"><span data-en="Frame state">Trạng thái trong ảnh</span><select id="asset-video-state">
+                  <option value="intact" data-en="Intact">Nguyên vẹn</option>
+                  <option value="hit" data-en="After impact">Sau va chạm</option>
+                  <option value="pieces" data-en="Fragments">Mảnh vỡ</option>
+                </select></label>
+                <div class="toolbar">
+                  <button class="button button-primary" type="button" id="asset-video-capture" data-en="Capture reference">Chụp ảnh tham chiếu</button>
+                  <button class="button" type="button" id="asset-video-full" data-en="Use full frame">Dùng cả khung</button>
+                </div>
+              </div>
+              <div id="asset-video-references" hidden>
+                <ul id="asset-video-frames" class="workshop-video-frames" aria-label="Ảnh tham chiếu" data-en-aria="Reference images"></ul>
+                <label class="workshop-field"><span data-en="Asset name">Tên asset</span><input id="asset-video-name" type="text" maxlength="72" placeholder="Ví dụ: Lon gốm xanh" data-en-placeholder="Example: Green ceramic jar"></label>
+                <p class="note" data-en="Attach the reference sheet in ChatGPT, choose SmashFest Assets Video and paste the prompt. Bring the downloaded GLB back to this workshop.">Đính kèm bảng ảnh trong ChatGPT, chọn SmashFest Assets Video và dán prompt. Đưa GLB tải về vào lại Xưởng 3D.</p>
+                <div class="toolbar">
+                  <button class="button" type="button" id="asset-video-sheet" data-en="Download reference sheet">Tải bảng ảnh</button>
+                  <button class="button" type="button" id="asset-video-copy" data-en="Copy build prompt">Chép prompt dựng 3D</button>
+                  <a class="button" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" data-en="Open ChatGPT">Mở ChatGPT</a>
+                  <button class="button" type="button" id="asset-video-import" data-en="Import generated GLB">Nhập GLB đã dựng</button>
+                </div>
+              </div>
+              <p class="note" id="asset-video-status" role="status"></p>
+            </details>
+            <details class="workshop-card workshop-disclosure">
+              <summary data-en="Size and motion">Kích thước và chuyển động</summary>
+              <div id="asset-sliders" class="slider-grid"></div>
+              <button class="button" id="asset-reset" type="button" data-en="Reset these settings">Đặt lại thông số này</button>
+            </details>
+            <details class="workshop-card workshop-disclosure">
+              <summary data-en="Transform and create models">Biến đổi và tạo model</summary>
+              <label class="workshop-field"><span data-en="Tool in viewport">Công cụ trong khung xem</span><select id="asset-transform"><option value="none" data-en="Orbit camera">Xoay camera</option><option value="translate" data-en="Move model">Di chuyển model</option><option value="rotate" data-en="Rotate model">Xoay model</option><option value="scale" data-en="Scale model">Co giãn model</option></select></label>
+              <div class="toolbar">
+                <label class="check-inline"><input type="checkbox" id="asset-grid"><span data-en="Grid">Lưới</span></label>
+                <label class="check-inline"><input type="checkbox" id="asset-wire"><span data-en="Wireframe">Khung lưới model</span></label>
+                <label class="check-inline"><input type="checkbox" id="asset-snap"><span data-en="Snap to steps">Bám theo bước</span></label>
+                <button class="button" id="asset-pose-reset" type="button" data-en="Reset transform">Đặt lại biến đổi</button>
+              </div>
+              <div class="workshop-create">
+                <label class="workshop-field"><span data-en="Primitive">Khối cơ bản</span><select id="asset-primitive"><option value="box" data-en="Box">Hộp</option><option value="sphere" data-en="Sphere">Cầu</option><option value="cylinder" data-en="Cylinder">Trụ</option><option value="cone" data-en="Cone">Nón</option><option value="torus" data-en="Ring">Vòng</option></select></label>
+                <label class="workshop-field"><span data-en="Color">Màu</span><input id="asset-primitive-color" type="color" value="#40b9ab"></label>
+                <button class="button" id="asset-primitive-create" type="button" data-en="Create model">Tạo model</button>
+              </div>
+            </details>
+            <details class="workshop-card workshop-disclosure" id="asset-prompt-panel">
+              <summary data-en="Edit with a prompt">Chỉnh bằng prompt</summary>
+              <label class="workshop-field"><span data-en="Describe your edit">Mô tả chỉnh sửa</span><textarea id="asset-prompt" rows="2" maxlength="1000" placeholder="Ví dụ: gốm xanh lá, bóng nhẹ, studio dịu" data-en-placeholder="Example: green matte clay, soft shadow, studio lighting"></textarea></label>
+              <div class="toolbar">
+                <button class="button" id="asset-prompt-suggest" type="button" data-en="Suggest preset">Gợi ý mẫu</button>
+                <button class="button" id="asset-prompt-ai" type="button" data-en="Ask Claude" hidden>Hỏi Claude</button>
+                <button class="button" id="asset-prompt-copy" type="button" data-en="Copy prompt for ChatGPT">Chép prompt cho ChatGPT</button>
+                <a class="button" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" data-en="Open ChatGPT">Mở ChatGPT</a>
+                <button class="button" id="asset-prompt-stop" type="button" data-en="Stop" hidden>Dừng</button>
+              </div>
+              <label class="workshop-field"><span data-en="Proposed edits (JSON)">Đề xuất chỉnh sửa (JSON)</span><textarea id="asset-prompt-json" rows="4" maxlength="6000" spellcheck="false" placeholder="Đề xuất sẽ hiện ở đây. Bạn cũng có thể dán JSON từ ChatGPT hoặc MCP." data-en-placeholder="Suggestions appear here. You can also paste JSON from ChatGPT or MCP."></textarea></label>
+              <div class="toolbar"><button class="button button-primary" id="asset-prompt-apply" type="button" data-en="Preview edits">Xem thử</button></div>
+              <p class="note" id="asset-prompt-status" role="status"></p>
+            </details>
+            <details class="workshop-card workshop-disclosure">
+              <summary data-en="Files and references">Tệp và ảnh tham chiếu</summary>
+              <div class="toolbar">
+                <button class="button" id="asset-import" type="button" data-en="Load GLB">Nhập GLB</button>
+                <button class="button" id="asset-export" type="button" data-en="Save GLB">Tải GLB</button>
+                <input id="asset-file" type="file" accept=".glb,model/gltf-binary" hidden>
+              </div>
+              <div id="reskin-file-tools" class="toolbar">
+                <button class="button" type="button" id="reskin-import" data-en="Load reskin JSON">Nhập JSON reskin</button>
+                <button class="button" type="button" id="reskin-export" data-en="Export JSON">Xuất JSON</button>
+                <button class="button" type="button" id="reskin-glsl" data-en="Copy GLSL">Chép GLSL</button>
+                <button class="button" type="button" id="reskin-revert" data-en="Restore original in game">Khôi phục mẫu gốc trong game</button>
+                <input id="reskin-file" type="file" accept=".json,application/json" hidden>
+              </div>
+              <details><summary data-en="Reference frames from the recording">Khung hình đối chiếu từ video</summary><div id="reference-grid"></div></details>
+            </details>
+          </div>
+        </div>
+        </div>
+        <div class="workshop-model-actions">
+          <p class="note" id="asset-action-status" role="status"></p>
+          <div class="toolbar workshop-save-actions">
+            <button class="button" type="button" id="asset-save-model" data-en="Save model" disabled>Lưu model</button>
+            <button class="button" type="button" id="asset-undo-lighting" data-en="Undo apply to all" hidden>Hoàn tác áp dụng tất cả</button>
+            <button class="button button-primary" type="button" id="asset-apply-model" data-en="Import: this model only" disabled>Nhập vào game: chỉ model này</button>
+            <button class="button" type="button" id="asset-apply-all" data-en="Import: all models" disabled>Nhập vào game: tất cả model</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-body" id="panel-checks" role="tabpanel" aria-labelledby="tab-checks" hidden>
+        <p class="note" data-en="Each button tests one thing the game needs from the place this page is open in.">Mỗi nút thử một điều game cần ở nơi trang này đang mở.</p>
+        <ul class="checks">
+          <li class="check"><span data-en="3D graphics (WebGL)">Đồ hoạ 3D (WebGL)</span><button class="button" id="check-webgl" type="button" data-en="Run">Chạy</button><p class="check-result" id="result-webgl" data-en="not run yet">chưa chạy</p></li>
+          <li class="check"><span data-en="Sound (Web Audio)">Âm thanh (Web Audio)</span><button class="button" id="check-audio" type="button" data-en="Run">Chạy</button><p class="check-result" id="result-audio" data-en="not run yet">chưa chạy</p></li>
+          <li class="check"><span data-en="Fullscreen">Toàn màn hình</span><button class="button" id="check-fullscreen" type="button" data-en="Run">Chạy</button><p class="check-result" id="result-fullscreen" data-en="not run yet">chưa chạy</p></li>
+          <li class="check"><span data-en="Write to the shared database">Ghi vào db chung</span><button class="button" id="check-database" type="button" data-en="Run">Chạy</button><p class="check-result" id="result-database" data-en="not run yet">chưa chạy</p></li>
+          <li class="check"><span data-en="Smooth frame rate (45 fps or more)">Khung hình mượt (từ 45 khung/s)</span><button class="button" id="check-performance" type="button" data-en="Run">Chạy</button><p class="check-result" id="result-performance" data-en="not run yet">chưa chạy</p></li>
+        </ul>
+      </div>
+
+      <div class="tab-body" id="panel-status" role="tabpanel" aria-labelledby="tab-status" hidden>
+        <dl class="facts">
+          <dt data-en="Version">Phiên bản</dt><dd id="fact-version">–</dd>
+          <dt>Commit</dt><dd id="fact-commit">–</dd>
+          <dt data-en="Built at">Dựng lúc</dt><dd id="fact-built">–</dd>
+          <dt data-en="Connection">Kết nối</dt><dd id="fact-connection">–</dd>
+          <dt data-en="Role">Vai trò</dt><dd id="fact-role">–</dd>
+          <dt data-en="Plays recorded">Lượt chơi đã ghi</dt><dd id="fact-attempts">0</dd>
+          <dt data-en="Frames per second">Khung hình/giây</dt><dd id="fact-fps">–</dd>
+          <dt data-en="Scene">Cảnh</dt><dd id="fact-scene">–</dd>
+          <dt data-en="Levels">Màn chơi</dt><dd id="fact-levels">–</dd>
+        </dl>
+        <p class="note"><span data-en="For play-testers, send the link ending in">Gửi người chơi thử đường dẫn có đuôi</span> <a href="#play">#play</a><span data-en=": only the game, with its home page, no control panel.">: chỉ có game và trang chủ, không có bảng điều khiển.</span></p>
+      </div>
     </section>
-  </main>
+
+    <section class="stage" id="stage-panel" aria-label="Game" data-en-aria="Game">
+      <div class="stage-canvas">
+        <div class="game">
+          <div id="arena" aria-label="Sân chơi 3D"></div>
+          <div class="game-score"><span>Điểm</span><strong id="score">0</strong></div>
+          <div id="last-shot" role="status" hidden>Viên đạn cuối</div>
+          <div id="combo" role="status" hidden><strong></strong><span></span></div>
+          <section id="result" hidden role="region" aria-labelledby="result-title">
+            <div class="sheet">
+              <div id="stars"><span>★</span><span>★</span><span>★</span></div>
+              <small id="result-kicker"></small><h2 id="result-title" tabindex="-1"></h2>
+              <strong id="round-points"></strong><p id="result-detail"></p>
+              <img class="lineup" src="/src/models/result-lineup.webp" alt="Lon thiếc vàng, hộp tím, khối thép sao xanh và chóp bạc">
+              <div class="result-actions"><button id="start" class="primary">Bắt đầu chơi →</button><button id="next" class="primary">Màn tiếp theo →</button><button id="retry">Chơi lại</button></div>
+            </div>
+          </section>
+          <div id="error" hidden role="alert">Chưa tải được sân chơi 3D. Hãy kiểm tra WebGL rồi tải lại trang.</div>
+        </div>
+      </div>
+    </section>
+  </div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

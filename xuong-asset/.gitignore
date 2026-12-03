@@ -1,2 +1,5 @@
 node_modules/
 dist/
+
+# Re-created from the APK ingredients ZIP by scripts/extract-original.py
+scripts/original/

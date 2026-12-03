@@ -7,10 +7,13 @@ export class TargetVisual {
   fade(opacity) {
     if (!this.fadeMaterials) {
       this.fadeMaterials = new Map();
+      this.view.userData.reskinFading = true;
       const clone = original => {
         let material = this.fadeMaterials.get(original);
         if (!material) {
           material = original.clone();
+          material.onBeforeCompile = original.onBeforeCompile;
+          material.customProgramCacheKey = original.customProgramCacheKey;
           material.transparent = true;
           material.depthWrite = false;
           this.fadeMaterials.set(original, material);

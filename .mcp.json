@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "smashfest-assets": {
+      "command": "node",
+      "args": ["lo-gom/scripts/asset-mcp.mjs"]
+    }
+  }
+}

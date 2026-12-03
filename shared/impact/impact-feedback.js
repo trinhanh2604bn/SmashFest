@@ -377,12 +377,23 @@ export function createImpactFeedback(scene, metal = false) {
     }
   }
 
+  // Silent keeps the visual cues but plays none of these synthesized sounds (the original levels use
+  // the game's own clips instead).
+  let silent = false;
   return {
     unlock: sound.unlock,
     get muted() { return sound.muted; },
+    get silent() { return silent; },
+    set silent(on) {
+      silent = on;
+      if (on) sound.clear();
+    },
     toggle: sound.toggle,
-    playCombo: sound.playCombo,
-    playResult(won) { sound.play(won ? 'win' : 'lose', { x: 0, strength: 1 }); },
+    playCombo(count) { if (!silent) sound.playCombo(count); },
+    playResult(won) { if (!silent) sound.play(won ? 'win' : 'lose', { x: 0, strength: 1 }); },
+    playJarLiquid(x, strength, grounded) {
+      if (!silent) sound.play(grounded ? 'jarGroundSplash' : 'jarSplash', { x, strength, grounded });
+    },
     emit(kind, { x, y, z }, time, { strength = 1, normal, color, wood = false, grounded = false, cannon = false } = {}) {
       if (!cues[kind]) return;
       const length = normal ? Math.hypot(normal.x, normal.y, normal.z) : 0;
@@ -393,7 +404,7 @@ export function createImpactFeedback(scene, metal = false) {
         color: color == null ? null : tint.set(color).getHex(),
       };
       active = [...sample(time).slice(1 - cueLimit), entry];
-      sound.play(kind, entry);
+      if (!silent) sound.play(kind, entry);
     },
     sample,
     draw,
